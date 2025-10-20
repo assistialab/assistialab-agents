@@ -1,0 +1,97 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>AssistiaLab – Test Agents</title>
+<body style="font-family: ui-sans-serif, system-ui; margin:20px">
+  <h2>Test Agents</h2>
+
+  <div style="border:1px solid #ccc;padding:12px;border-radius:8px;margin-bottom:16px">
+    <h3>Website Creator</h3>
+    <button onclick="runWebsiteCreator()">Generate</button>
+    <button onclick="exportWebsiteToGitHub()">Export to GitHub</button>
+    <div style="margin-top:12px">
+      <iframe id="websitePreview" title="Preview" style="width:100%;height:320px;border:1px solid #ddd;border-radius:8px"></iframe>
+    </div>
+  </div>
+
+  <div style="border:1px solid #ccc;padding:12px;border-radius:8px">
+    <h3>Image Maker</h3>
+    <input id="imgPrompt" placeholder="Enter a prompt…" style="padding:6px;width:320px" />
+    <button onclick="runImageMaker()">Generate Image</button>
+    <div style="margin-top:12px">
+      <img id="imageResult" alt="Generated image" style="max-width:100%;border:1px solid #ddd;border-radius:8px" />
+    </div>
+  </div>
+
+  <script>
+    const API = 'https://assistialab-proxy.studioassistialab.workers.dev';
+    let LAST_WEBSITE_ARTIFACTS = null;
+    console.log('[AssistiaLab:test] script loaded, API=', API);
+
+    async function runWebsiteCreator() {
+      try {
+        const r = await fetch(`${API}/api/agent/website-creator/run`, {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ input:{ siteName:'AssistiaLab', goal:'Landing page', style:'minimal' } })
+        });
+        console.log('website-creator status', r.status);
+        const j = await r.json();
+        console.log('website-creator response', j);
+        if (!j.ok) return alert(`Website Creator failed: ${j.error || 'unknown'}`);
+
+        LAST_WEBSITE_ARTIFACTS = j.artifacts || [];
+        const html = j.artifacts.find(a=>a.mime==='text/html')?.content || '';
+        const css  = j.artifacts.find(a=>a.mime==='text/css')?.content || '';
+        const doc = `<!doctype html><html><head><meta charset="utf-8"/><style>${css}</style></head><body>${html}</body></html>`;
+        document.getElementById('websitePreview').srcdoc = doc;
+      } catch (e) {
+        console.error(e); alert(e?.message || String(e));
+      }
+    }
+
+    async function exportWebsiteToGitHub() {
+      try {
+        if (!LAST_WEBSITE_ARTIFACTS) return alert('Run Website Creator first.');
+        const files = LAST_WEBSITE_ARTIFACTS.map(a => ({ path:a.path, content:a.content }));
+        const r = await fetch(`${API}/api/export/github`, {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({
+            owner:'assistialab',
+            repo:'assistialab-agents',
+            branch:'main',
+            basePath:'website',
+            commitMessage:'AssistiaLab — Website Creator export',
+            files
+          })
+        });
+        const j = await r.json();
+        alert(j.ok ? `Exported: ${j.url}` : `Export failed: ${j.error || 'unknown'}`);
+        if (j.ok) window.open(j.url, '_blank');
+      } catch (e) {
+        console.error(e); alert(e?.message || String(e));
+      }
+    }
+
+    async function runImageMaker() {
+      try {
+        const prompt = document.getElementById('imgPrompt')?.value || 'AssistiaLab Image';
+        const r = await fetch(`${API}/api/agent/image-maker/run`, {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ input:{ prompt } })
+        });
+        console.log('image-maker status', r.status);
+        const j = await r.json();
+        console.log('image-maker response', j);
+        if (!j.ok) return alert(`Image Maker failed: ${j.error || 'unknown'}`);
+
+        const svg = j.artifacts[0]?.content || '';
+        const blob = new Blob([svg], { type:'image/svg+xml' });
+        document.getElementById('imageResult').src = URL.createObjectURL(blob);
+      } catch (e) {
+        console.error(e); alert(e?.message || String(e));
+      }
+    }
+  </script>
+</body>
