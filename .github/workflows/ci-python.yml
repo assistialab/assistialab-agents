@@ -1,0 +1,37 @@
+name: CI (Python)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  python:
+    # run only if there are any .py files in the repo changeset
+    if: ${{ hashFiles('**/*.py') != '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: [ '3.11', '3.12' ]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install deps if present
+        run: |
+          set -e
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          if [ -f pyproject.toml ]; then pip install . || true; fi
+          pip install pytest || true
+
+      - name: Run tests if present
+        run: |
+          if [ -d tests ] || ls -1 **/test_*.py **/*_test.py 2>/dev/null | head -n1 >/dev/null; then
+            pytest -q
+          else
+            echo "No Python tests found; passing."
+          fi
